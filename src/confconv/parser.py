@@ -3,7 +3,7 @@
 from pyparsing import (
     Forward,
     OneOrMore,
-    ParseException,
+    ParseBaseException,
     Regex,
     StringEnd,
     Suppress,
@@ -97,7 +97,7 @@ def _build_expression():
         | Regex(NAME_PATTERN).set_parse_action(_name_item)
         | Regex(OPERATOR_PATTERN).set_parse_action(_operator_item)
     )
-    body = Suppress("@[") + OneOrMore(item) + Suppress("]")
+    body = Suppress("@[") - OneOrMore(item) - Suppress("]")
     return body.set_parse_action(_expression_action)
 
 
@@ -106,13 +106,14 @@ def build_grammar():
     value = Forward()
     name = Regex(NAME_PATTERN)
     number = Regex(HEX_PATTERN).set_parse_action(_number_action)
-    array = Suppress(Regex(ARRAY_OPEN_PATTERN)) + ZeroOrMore(value)
-    array = (array + Suppress(")")).set_parse_action(_array_action)
-    entry = name + Suppress("->") + value + Suppress(".")
-    mapping = Suppress("{") + ZeroOrMore(entry.set_parse_action(_entry_action))
-    mapping = (mapping + Suppress("}")).set_parse_action(_mapping_action)
+    array = Suppress(Regex(ARRAY_OPEN_PATTERN)) - ZeroOrMore(value)
+    array = (array - Suppress(")")).set_parse_action(_array_action)
+    entry = name + Suppress("->") - value - Suppress(".")
+    entry.set_parse_action(_entry_action)
+    mapping = Suppress("{") - ZeroOrMore(entry) - Suppress("}")
+    mapping.set_parse_action(_mapping_action)
     value <<= number | array | mapping | _build_expression()
-    declaration = name + Suppress(":=") + value + Suppress(";")
+    declaration = name + Suppress(":=") - value - Suppress(";")
     declaration.set_parse_action(_declaration_action)
     program = ZeroOrMore(declaration) + mapping + StringEnd()
     program.set_parse_action(_program_action)
@@ -127,7 +128,7 @@ def parse(text):
     """Parse configuration text into a Program node."""
     try:
         return GRAMMAR.parse_string(text, parse_all=True)[0]
-    except ParseException as error:
+    except ParseBaseException as error:
         message = f"syntax error at line {error.lineno}, "
         message += f"column {error.col}: {error.msg}"
         raise ConfigError(message) from error
